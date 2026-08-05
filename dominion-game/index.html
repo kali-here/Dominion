@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>DOMINION — Overlord Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0a0806;
+    --void-2:#120d0a;
+    --stone:#2a2119;
+    --crimson:#8b1a2b;
+    --crimson-bright:#c8283f;
+    --gold:#c9a227;
+    --gold-bright:#e8c04a;
+    --ash:#e8e2d4;
+    --ash-dim:#9c9384;
+    --violet:#5b4a9c;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{width:100%; height:100%; overflow:hidden; background:var(--void); font-family:'Inter',sans-serif; color:var(--ash);}
+  #game-container{position:fixed; inset:0;}
+  canvas{display:block;}
+
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;
+    letter-spacing:0.25em;
+    text-transform:uppercase;
+    color:var(--gold);
+    opacity:0.85;
+  }
+  h1,h2,h3{ font-family:'Cinzel Decorative','Cinzel',serif; }
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed; inset:0; pointer-events:none; z-index:10;}
+
+  #crosshair{
+    position:absolute; top:50%; left:50%; width:14px; height:14px;
+    transform:translate(-50%,-50%) rotate(45deg);
+    border:1.5px solid var(--gold-bright);
+    opacity:0.75;
+  }
+  #crosshair::after{
+    content:''; position:absolute; inset:4px; background:var(--gold-bright); opacity:0.5;
+  }
+
+  #vignette{
+    position:fixed; inset:0; pointer-events:none; z-index:9;
+    box-shadow: inset 0 0 200px 40px rgba(139,26,43,0);
+    transition: box-shadow 0.15s ease-out;
+  }
+  #vignette.hit{ box-shadow: inset 0 0 200px 60px rgba(200,40,63,0.55); }
+
+  .rune-frame{
+    background: linear-gradient(180deg, rgba(18,13,10,0.92), rgba(10,8,6,0.96));
+    border: 1px solid rgba(201,162,39,0.35);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 8px 30px rgba(0,0,0,0.6);
+    position:relative;
+  }
+  .rune-frame::before{
+    content:''; position:absolute; inset:3px; border:1px solid rgba(201,162,39,0.12); pointer-events:none;
+  }
+
+  /* Top center: target HP */
+  #target-panel{
+    position:absolute; top:22px; left:50%; transform:translateX(-50%);
+    width:340px; padding:10px 16px 12px; text-align:center;
+    display:none;
+  }
+  #target-panel.show{ display:block; }
+  #target-name{ font-size:15px; color:var(--ash); letter-spacing:0.08em; margin-bottom:6px; }
+  .bar-track{ width:100%; height:8px; background:rgba(255,255,255,0.06); border:1px solid rgba(0,0,0,0.6); position:relative; overflow:hidden; }
+  .bar-fill{ height:100%; transition:width 0.25s ease-out; }
+  #target-hp-fill{ background:linear-gradient(90deg, var(--crimson), var(--crimson-bright)); }
+
+  /* Bottom left: player status */
+  #player-panel{
+    position:absolute; bottom:24px; left:24px; width:260px; padding:12px 16px;
+  }
+  #player-hp-fill{ background:linear-gradient(90deg, #6b1420, var(--crimson-bright)); }
+  .stat-row{ display:flex; justify-content:space-between; align-items:baseline; margin-top:8px; }
+  .stat-row .val{ font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--gold-bright); }
+  #dodge-fill{ background:linear-gradient(90deg, #2a4a5c, #6ec6e8); }
+
+  /* Bottom right: minion roster */
+  #minion-panel{
+    position:absolute; bottom:24px; right:24px; width:230px; padding:10px 14px; display:none;
+  }
+  #minion-panel.show{ display:block; }
+  .minion-card{ display:flex; gap:10px; align-items:center; margin-top:6px; }
+  .minion-sigil{
+    width:34px; height:34px; border:1px solid var(--gold); transform:rotate(45deg);
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    background:radial-gradient(circle, rgba(201,162,39,0.25), transparent 70%);
+  }
+  .minion-sigil::after{ content:'◆'; transform:rotate(-45deg); color:var(--gold-bright); font-size:12px; }
+  .minion-meta .name{ font-size:13px; color:var(--ash); }
+  .minion-meta .title{ font-size:10.5px; color:var(--ash-dim); font-style:italic; }
+
+  /* Log */
+  #log-panel{
+    position:absolute; bottom:24px; left:50%; transform:translateX(-50%);
+    width:420px; max-height:112px; padding:8px 16px; overflow:hidden;
+  }
+  #log-list{ list-style:none; font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.7; color:var(--ash-dim); }
+  #log-list li:last-child{ color:var(--gold-bright); }
+
+  /* Reengage hint */
+  #reengage-hint{
+    position:absolute; top:50%; left:50%; transform:translate(-50%, 40px);
+    font-family:'JetBrains Mono',monospace; font-size:12px; letter-spacing:0.1em;
+    color:var(--ash); background:rgba(10,8,6,0.7); padding:8px 14px; border:1px solid rgba(201,162,39,0.3);
+    display:none; text-transform:uppercase;
+  }
+  #reengage-hint.show{ display:block; }
+
+  /* ---------- MODALS ---------- */
+  .modal-layer{
+    position:fixed; inset:0; z-index:20; display:none;
+    align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, rgba(20,14,10,0.55), rgba(5,3,2,0.92));
+  }
+  .modal-layer.show{ display:flex; }
+  .modal{
+    width:520px; max-width:90vw; padding:36px 40px 32px;
+    background:linear-gradient(180deg, rgba(20,14,10,0.97), rgba(8,6,4,0.99));
+    border:1px solid rgba(201,162,39,0.4);
+    box-shadow:0 0 0 1px rgba(0,0,0,0.7), 0 0 60px rgba(139,26,43,0.15), 0 20px 60px rgba(0,0,0,0.7);
+    position:relative;
+  }
+  .modal::before{ content:''; position:absolute; inset:6px; border:1px solid rgba(201,162,39,0.15); pointer-events:none; }
+  .modal h2{ font-size:26px; color:var(--gold-bright); letter-spacing:0.03em; margin-bottom:4px; }
+  .modal .sub{ font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.2em; color:var(--crimson-bright); text-transform:uppercase; margin-bottom:18px; }
+  .modal p{ font-size:14.5px; line-height:1.7; color:var(--ash-dim); margin-bottom:14px; }
+  .modal p .accent{ color:var(--ash); font-weight:600; }
+  .divider{ height:1px; background:linear-gradient(90deg, transparent, rgba(201,162,39,0.4), transparent); margin:18px 0; }
+
+  .trait-tags{ display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }
+  .trait-tag{
+    font-family:'JetBrains Mono',monospace; font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase;
+    padding:5px 10px; border:1px solid rgba(201,162,39,0.35); color:var(--gold-bright);
+  }
+  .stat-grid{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; margin:16px 0 4px; }
+  .stat-box{ text-align:center; }
+  .stat-box .n{ font-family:'JetBrains Mono',monospace; font-size:22px; color:var(--ash); }
+  .stat-box .l{ font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:0.15em; color:var(--ash-dim); text-transform:uppercase; margin-top:2px; }
+
+  .btn{
+    font-family:'Cinzel',serif; font-weight:700; font-size:14px; letter-spacing:0.06em;
+    text-transform:uppercase; color:var(--void); background:linear-gradient(180deg, var(--gold-bright), var(--gold));
+    border:none; padding:13px 20px; cursor:pointer; width:100%; margin-top:8px;
+    box-shadow:0 4px 20px rgba(201,162,39,0.25);
+    transition:transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .btn:hover{ transform:translateY(-1px); box-shadow:0 6px 26px rgba(201,162,39,0.4); }
+  .btn:active{ transform:translateY(0); }
+  .btn.secondary{
+    background:transparent; color:var(--ash); border:1px solid rgba(201,162,39,0.4); box-shadow:none;
+  }
+
+  #outcome-verdict{ font-size:30px; margin-bottom:2px; }
+  #outcome-verdict.victory{ color:var(--gold-bright); }
+  #outcome-verdict.defeat{ color:var(--crimson-bright); }
+
+  .kv-row{ display:flex; justify-content:space-between; font-size:13px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .kv-row .k{ color:var(--ash-dim); }
+  .kv-row .v{ font-family:'JetBrains Mono',monospace; color:var(--ash); }
+
+  #wave-banner{
+    position:absolute; top:80px; left:50%; transform:translateX(-50%);
+    font-family:'Cinzel Decorative',serif; font-size:20px; color:var(--crimson-bright);
+    letter-spacing:0.08em; text-shadow:0 0 20px rgba(200,40,63,0.6);
+    opacity:0; transition:opacity 0.6s ease;
+  }
+  #wave-banner.show{ opacity:1; }
+
+  ::selection{ background:var(--crimson); }
+</style>
+</head>
+<body>
+
+<div id="game-container"></div>
+
+<div id="vignette"></div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="wave-banner"></div>
+
+  <div id="target-panel" class="rune-frame">
+    <div id="target-name">GUARDIAN</div>
+    <div class="bar-track"><div id="target-hp-fill" class="bar-fill" style="width:100%"></div></div>
+  </div>
+
+  <div id="player-panel" class="rune-frame">
+    <div class="eyebrow">Your Vitality</div>
+    <div class="bar-track" style="margin-top:6px;"><div id="player-hp-fill" class="bar-fill" style="width:100%"></div></div>
+    <div class="stat-row"><span>Floor</span><span class="val" id="stat-floor">1</span></div>
+    <div class="stat-row"><span>Core Integrity</span><span class="val" id="stat-core">—</span></div>
+    <div class="eyebrow" style="margin-top:10px;">Dodge (Space)</div>
+    <div class="bar-track" style="margin-top:6px;"><div id="dodge-fill" class="bar-fill" style="width:100%"></div></div>
+  </div>
+
+  <div id="minion-panel" class="rune-frame">
+    <div class="eyebrow">Bound Servants</div>
+    <div id="minion-list"></div>
+  </div>
+
+  <div id="log-panel" class="rune-frame">
+    <ul id="log-list"></ul>
+  </div>
+
+  <div id="reengage-hint">Click to reclaim control</div>
+</div>
+
+<!-- START MODAL -->
+<div class="modal-layer show" id="modal-start">
+  <div class="modal">
+    <div class="sub">Floor I — The Descent</div>
+    <h2>DOMINION</h2>
+    <p>You were sealed here nameless. Every floor keeper who ever stood between you and the surface is now bone or worse. <span class="accent">One guardian remains</span> — the crystalline warden of this floor. Break it, and it kneels. Bind it, and it is yours to command when outsiders come for what you've claimed.</p>
+    <div class="divider"></div>
+    <p style="font-size:12.5px;"><span class="accent">WASD</span> move · <span class="accent">Mouse</span> look · <span class="accent">Click</span> strike · <span class="accent">Space</span> dodge · <span class="accent">Esc</span> release cursor</p>
+    <p style="font-size:12.5px;">Watch for the guardian's <span class="accent">glow before it strikes</span> — a short flare means a fast jab, a longer one means a heavy blow. Dodge through it or back out of range.</p>
+    <button class="btn" id="btn-start">Enter the Dungeon</button>
+  </div>
+</div>
+
+<!-- RECRUIT MODAL -->
+<div class="modal-layer" id="modal-recruit">
+  <div class="modal">
+    <div class="sub" id="recruit-sub">The Guardian Falls</div>
+    <h2 id="recruit-name">—</h2>
+    <p id="recruit-flavor"></p>
+    <div class="trait-tags" id="recruit-traits"></div>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="n" id="recruit-power">—</div><div class="l">Power</div></div>
+      <div class="stat-box"><div class="n" id="recruit-defense">—</div><div class="l">Defense</div></div>
+      <div class="stat-box"><div class="n" id="recruit-loyalty">—</div><div class="l">Loyalty</div></div>
+    </div>
+    <button class="btn" id="btn-recruit">Bind to Your Service</button>
+  </div>
+</div>
+
+<!-- RAID PREP MODAL -->
+<div class="modal-layer" id="modal-raidprep">
+  <div class="modal">
+    <div class="sub">Warning</div>
+    <h2>Outsiders Approach</h2>
+    <p>Word of a new master spreads fast in the dark. A raiding party is already inside the outer gate, moving toward your <span class="accent">Dungeon Core</span>. Every one that reaches it will tear a wound in your dominion. Your bound guardian will fight at your side — but only as well suited to its nature as the fight allows.</p>
+    <div class="divider"></div>
+    <p style="font-size:12.5px;">Defend the core. Strike outsiders yourself when you can reach them. <span class="accent">Click to re-engage</span> once the raid begins.</p>
+    <button class="btn" id="btn-raid">Begin the Raid</button>
+  </div>
+</div>
+
+<!-- OUTCOME MODAL -->
+<div class="modal-layer" id="modal-outcome">
+  <div class="modal">
+    <div class="sub">Aftermath</div>
+    <h2 id="outcome-verdict">—</h2>
+    <p id="outcome-text"></p>
+    <div class="divider"></div>
+    <div class="kv-row"><span class="k">Outsiders defeated by you</span><span class="v" id="out-player">0</span></div>
+    <div class="kv-row"><span class="k">Outsiders defeated by your minion</span><span class="v" id="out-minion">0</span></div>
+    <div class="kv-row"><span class="k">Core integrity remaining</span><span class="v" id="out-core">0%</span></div>
+    <button class="btn" id="btn-restart">Descend Again</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/yuka@0.7.8/build/yuka.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
